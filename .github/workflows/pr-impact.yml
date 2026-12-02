@@ -1,0 +1,94 @@
+# Posts the blast radius of a pull request as a comment.
+#
+# This is the live proof that the engine works on real changes: the comment on
+# any pull request in this repository was produced by the code in it.
+#
+# pull_request rather than pull_request_target, deliberately. The latter would
+# run with write access against a fork's code, which is how repositories get
+# compromised. This workflow therefore cannot comment on pull requests from
+# forks, which is the correct trade.
+name: Change impact
+
+on:
+  pull_request:
+    paths:
+      - "fixtures/salesforce-demo/**"
+      - "src/changeimpact/**"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: impact-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Analyse the change
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changeimpact report . \
+            --base "$BASE" \
+            --head "$HEAD" \
+            --subpath fixtures/salesforce-demo \
+            --out-dir out \
+            --formats json,md \
+            --repository-url "${{ github.server_url }}/${{ github.repository }}"
+
+      - name: Keep the full report
+        uses: actions/upload-artifact@v4
+        with:
+          name: change-impact-report
+          path: out/report.json
+
+      - name: Comment on the pull request
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('out/report.md', 'utf8');
+            const marker = '<!-- changeimpact-report -->';
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+
+            // Update in place so a busy pull request does not collect a stack
+            // of near-identical bot comments.
+            const existing = comments.find(
+              (c) => c.user.type === 'Bot' && c.body.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }

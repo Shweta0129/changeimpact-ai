@@ -1,0 +1,55 @@
+# Tests, lint, and the accuracy score that the README publishes.
+#
+# The evaluate step is the one that matters: it exits non-zero when the engine
+# stops agreeing with the hand-written oracle, so a regression in dependency
+# detection fails the build rather than quietly changing a number.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The oracle is scored against two revisions, so the whole history
+          # has to be present.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check src tests
+
+      - name: Test
+        run: pytest -q
+
+      - name: Score against the oracle
+        run: |
+          changeimpact evaluate . \
+            --oracle fixtures/salesforce-demo/expected_graph.json \
+            --subpath fixtures/salesforce-demo \
+            --out out/evaluation.json
+
+      - name: Accuracy table
+        run: |
+          {
+            echo '### Measured accuracy'
+            echo
+            changeimpact evaluate . \
+              --oracle fixtures/salesforce-demo/expected_graph.json \
+              --subpath fixtures/salesforce-demo \
+              --markdown
+          } >> "$GITHUB_STEP_SUMMARY"

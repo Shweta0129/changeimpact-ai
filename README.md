@@ -6,10 +6,10 @@ Reads a Salesforce DX repository and a Git diff, builds a typed cross-layer depe
 reports what a change can reach — with the source evidence for every claim, at pull-request time,
 without connecting to a Salesforce org.
 
-> **Status: in development.** Phases 1–5 of 8 are complete: the fixture and its ground truth,
-> repository ingestion, the parsers, the dependency graph with Git-diff impact analysis, and the
-> AI explanation layer. Still to come: the release report and pull-request bot, and the web
-> console.
+> **Status: in development.** Phases 1–6 of 8 are complete: the fixture and its ground truth,
+> repository ingestion, the parsers, the dependency graph with Git-diff impact analysis, the AI
+> explanation layer, and the report with its console, HTTP API and pull-request bot. Still to
+> come: the optional Salesforce org deployment and the portfolio packaging.
 
 ---
 
@@ -180,6 +180,28 @@ Run it with `--ai`, after setting a provider in `.env`. `ollama` runs a model on
 for nothing and sends no data anywhere; `anthropic` and `openai` are hosted and need a key. With
 no provider configured the command still works and prints the deterministic report alone.
 
+## Outputs
+
+One analysis, three renderings. None of them computes anything, so a fact absent from the
+analysis cannot appear in any of them.
+
+| | What it is | Where it runs |
+| --- | --- | --- |
+| **Console** | A self-contained HTML page: no scripts, no external requests, light and dark. Regenerated from the real engine by CI on every push | GitHub Pages |
+| **Pull-request comment** | Findings, blast radius with per-hop paths, and evidence linked to the exact line. Updates its own comment instead of stacking | GitHub Actions |
+| **JSON** | The whole report, for anything downstream | Anywhere |
+
+```bash
+changeimpact report . --base main --head feature/discount-cap   --subpath fixtures/salesforce-demo --out-dir out   --repository-url https://github.com/OWNER/REPO
+```
+
+The HTTP API (`uvicorn changeimpact.api:app`) is for local use. It refuses every analysis
+request until `CHANGEIMPACT_API_ROOT` names a directory, and then resolves every client-supplied
+path and rejects anything outside it — an endpoint that takes a filesystem path is a traversal
+hole otherwise. ADR 0002 records why the published demo is a static page and a bot rather than a
+hosted service: every free tier that would carry an API either sleeps or expires, and a demo that
+is asleep when someone opens it is worse than no demo.
+
 ## Project layout
 
 ```
@@ -189,7 +211,8 @@ src/changeimpact/
   graph/      typed dependency graph, traversal, path explanation
   impact/     base/head diff, changed symbols, breaking-change detection
   ai/         redaction, evidence bundling, schema-validated output, claim validation
-  report/     release report assembly and export
+  report/     release report assembly, Markdown and the HTML console
+  api/        a small local HTTP interface
 fixtures/
   salesforce-demo/   the fixture project and its hand-written oracle
 tests/

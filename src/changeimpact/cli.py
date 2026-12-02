@@ -23,6 +23,7 @@ from changeimpact.ingest.inventory import scan
 from changeimpact.ingest.project import NotASalesforceProject
 from changeimpact.ingest.safety import SafetyLimits
 from changeimpact.parsers import PARSER_VERSION, parse_inventory, unsupported_types
+from changeimpact.report import build_release_report, render_html, render_markdown
 
 app = typer.Typer(
     add_completion=False,
@@ -219,6 +220,79 @@ def impact_command(
     _print_impact(report)
     if explanation is not None:
         _print_explanation(explanation)
+
+
+@app.command("report")
+def report_command(
+    repo: Path = typer.Argument(..., help="Git repository containing the project."),
+    base: str = typer.Option(..., "--base", help="Base git ref."),
+    head: str = typer.Option(..., "--head", help="Head git ref."),
+    subpath: str | None = typer.Option(
+        None, "--subpath", help="Project directory within the repository."
+    ),
+    depth: int = typer.Option(DEFAULT_MAX_DEPTH, "--depth", help="Maximum traversal depth."),
+    ai: bool = typer.Option(False, "--ai/--no-ai", help="Add an AI explanation."),
+    out_dir: Path = typer.Option(Path("out"), "--out-dir", help="Where to write the files."),
+    formats: str = typer.Option(
+        "json,md,html", "--formats", help="Comma-separated: json, md, html."
+    ),
+    title: str = typer.Option("Release impact", "--title", help="Title for the HTML page."),
+    repository_url: str | None = typer.Option(
+        None, "--repository-url", help="Base URL used to link evidence, e.g. a GitHub repo."
+    ),
+) -> None:
+    """Produce the release report as JSON, Markdown and a standalone page."""
+    wanted = {f.strip().lower() for f in formats.split(",") if f.strip()}
+    unknown = wanted - {"json", "md", "html"}
+    if unknown:
+        typer.secho(
+            f"Unknown format(s): {', '.join(sorted(unknown))}",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=2)
+
+    with tempfile.TemporaryDirectory() as workspace:
+        root = Path(workspace)
+        try:
+            base_export = export_ref(repo, base, root / "base", subpath)
+            head_export = export_ref(repo, head, root / "head", subpath)
+            files = changed_files(repo, base, head, subpath)
+        except GitUnavailable as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+
+        analysed_base = analyse_snapshot(base_export.root, base)
+        analysed_head = analyse_snapshot(head_export.root, head)
+        impact = analyse_change(
+            analysed_base, analysed_head, max_depth=depth, file_changes=files
+        )
+        explanation = explain(impact, analysed_head, analysed_base) if ai else None
+
+    release = build_release_report(
+        impact, explanation, repository=str(repo), project_path=subpath
+    )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    if "json" in wanted:
+        target = out_dir / "report.json"
+        target.write_text(json.dumps(release.to_dict(), indent=2) + "\n", encoding="utf-8")
+        written.append(target)
+    if "md" in wanted:
+        target = out_dir / "report.md"
+        target.write_text(
+            render_markdown(release, repository_url=repository_url), encoding="utf-8"
+        )
+        written.append(target)
+    if "html" in wanted:
+        target = out_dir / "index.html"
+        target.write_text(render_html(release, title=title), encoding="utf-8")
+        written.append(target)
+
+    typer.echo(release.headline)
+    for path in written:
+        typer.echo(f"  wrote {path}")
 
 
 @app.command("evaluate")

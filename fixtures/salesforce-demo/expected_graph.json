@@ -76,6 +76,12 @@
     { "source": "ApexClass:LegacyOrderJob", "target": "CustomObject:Order__c", "relation_type": "APEX_OBJECT_REFERENCE", "confidence": "UNRESOLVED_DYNAMIC",
       "note": "Object name appears only inside a dynamic SOQL string literal.",
       "evidence": [{ "file": "force-app/main/default/classes/LegacyOrderJob.cls", "line": 16 }] },
+    { "source": "ApexClass:LegacyOrderJob", "target": "CustomField:Order__c.Total_Amount__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "UNRESOLVED_DYNAMIC",
+      "note": "Named in the dynamic SOQL string literal. Added on review: the field is written in the query text, so omitting it understated what the class touches. Reported as dynamic because the string may be rebuilt at runtime.",
+      "evidence": [{ "file": "force-app/main/default/classes/LegacyOrderJob.cls", "line": 16 }] },
+    { "source": "ApexClass:LegacyOrderJob", "target": "CustomField:Order__c.Status__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "UNRESOLVED_DYNAMIC",
+      "note": "Named in the WHERE clause of the dynamic SOQL string literal. Added on the same review as Total_Amount__c above.",
+      "evidence": [{ "file": "force-app/main/default/classes/LegacyOrderJob.cls", "line": 16 }] },
 
     { "source": "ApexClass:OrderServiceTest", "target": "ApexClass:OrderService", "relation_type": "TEST_REFERENCE", "symbol": "calculateDiscount", "confidence": "CONFIRMED_STATIC",
       "evidence": [{ "file": "force-app/main/default/classes/OrderServiceTest.cls", "line": 10 }, { "file": "force-app/main/default/classes/OrderServiceTest.cls", "line": 16 }, { "file": "force-app/main/default/classes/OrderServiceTest.cls", "line": 22 }] },

@@ -34,6 +34,15 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "PL"]
 
+[tool.ruff.lint.pylint]
+# Parser internals pass a location, a scope and a confidence alongside the
+# payload. Splitting those into objects would obscure more than it reveals.
+max-args = 8
+# Dispatch by component type and by token shape reads best as a flat list of
+# guarded early returns. Collapsing them into nested branches would hide which
+# cases are handled.
+max-returns = 10
+
 [tool.ruff.lint.per-file-ignores]
 # Typer declares options as call expressions in argument defaults. That is the
 # library's documented interface, not an accident.

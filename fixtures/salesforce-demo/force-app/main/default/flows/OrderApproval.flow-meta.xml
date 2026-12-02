@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>62.0</apiVersion>
+    <label>Order Approval</label>
+    <processType>AutoLaunchedFlow</processType>
+    <status>Active</status>
+
+    <start>
+        <connector>
+            <targetReference>Check_Status</targetReference>
+        </connector>
+        <object>Order__c</object>
+        <recordTriggerType>CreateAndUpdate</recordTriggerType>
+        <triggerType>RecordAfterSave</triggerType>
+    </start>
+
+    <decisions>
+        <name>Check_Status</name>
+        <label>Check Status</label>
+        <defaultConnectorLabel>Default</defaultConnectorLabel>
+        <rules>
+            <name>Is_Approved</name>
+            <label>Is Approved</label>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>$Record.Status__c</leftValueReference>
+                <operator>EqualTo</operator>
+                <rightValue>
+                    <stringValue>Approved</stringValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Apply_Discount</targetReference>
+            </connector>
+        </rules>
+    </decisions>
+
+    <actionCalls>
+        <name>Apply_Discount</name>
+        <label>Apply Discount</label>
+        <actionName>OrderDiscountAction</actionName>
+        <actionType>apex</actionType>
+        <inputParameters>
+            <name>amount</name>
+            <value>
+                <elementReference>$Record.Total_Amount__c</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>tier</name>
+            <value>
+                <elementReference>$Record.Status__c</elementReference>
+            </value>
+        </inputParameters>
+        <connector>
+            <targetReference>Update_Order</targetReference>
+        </connector>
+    </actionCalls>
+
+    <recordUpdates>
+        <name>Update_Order</name>
+        <label>Update Order</label>
+        <inputAssignments>
+            <field>Discount_Percent__c</field>
+            <value>
+                <elementReference>Apply_Discount</elementReference>
+            </value>
+        </inputAssignments>
+        <inputReference>$Record</inputReference>
+    </recordUpdates>
+</Flow>

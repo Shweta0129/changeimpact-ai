@@ -1,0 +1,149 @@
+{
+  "$comment": "Hand-written ground truth for the ChangeImpact demo fixture. This file is the test oracle: the engine is scored against it, so it is maintained by hand and never generated. Line numbers refer to the base commit.",
+  "schema_version": 1,
+  "scoring_rules": [
+    "Edges are deduplicated by (source, target, relation_type). Multiple source locations for the same triple collapse into one edge with several evidence locations.",
+    "Self-edges within a single component are excluded from the component graph. Intra-class calls are symbol-level detail, not component dependencies.",
+    "Edges whose target is a Salesforce standard type or interface (Schedulable, SObject, Database, Type, System) are excluded. Only components defined in this repository are nodes.",
+    "An edge is scored as correct only when its relation_type AND its confidence match. Reporting the LegacyOrderJob reference as CONFIRMED is a failure, not a success.",
+    "Evidence locations are scored separately from edges. A correct edge with a wrong line number counts as a correct edge and an incorrect evidence location."
+  ],
+  "confidence_levels": {
+    "CONFIRMED_STATIC": "Resolved from source by the parser with an exact location.",
+    "UNRESOLVED_DYNAMIC": "A reference exists but the target is computed at runtime. Must never be presented as confirmed."
+  },
+
+  "nodes": [
+    { "id": "ApexClass:OrderService",        "type": "ApexClass",     "name": "OrderService",        "path": "force-app/main/default/classes/OrderService.cls" },
+    { "id": "ApexClass:OrderValidator",      "type": "ApexClass",     "name": "OrderValidator",      "path": "force-app/main/default/classes/OrderValidator.cls" },
+    { "id": "ApexClass:OrderController",     "type": "ApexClass",     "name": "OrderController",     "path": "force-app/main/default/classes/OrderController.cls" },
+    { "id": "ApexClass:OrderDiscountAction", "type": "ApexClass",     "name": "OrderDiscountAction", "path": "force-app/main/default/classes/OrderDiscountAction.cls" },
+    { "id": "ApexClass:LegacyOrderJob",      "type": "ApexClass",     "name": "LegacyOrderJob",      "path": "force-app/main/default/classes/LegacyOrderJob.cls" },
+    { "id": "ApexClass:OrderServiceTest",    "type": "ApexClass",     "name": "OrderServiceTest",    "path": "force-app/main/default/classes/OrderServiceTest.cls", "is_test": true },
+    { "id": "ApexTrigger:OrderTrigger",      "type": "ApexTrigger",   "name": "OrderTrigger",        "path": "force-app/main/default/triggers/OrderTrigger.trigger" },
+    { "id": "LwcBundle:orderSummary",        "type": "LwcBundle",     "name": "orderSummary",        "path": "force-app/main/default/lwc/orderSummary" },
+    { "id": "Flow:OrderApproval",            "type": "Flow",          "name": "OrderApproval",       "path": "force-app/main/default/flows/OrderApproval.flow-meta.xml" },
+    { "id": "CustomObject:Order__c",         "type": "CustomObject",  "name": "Order__c",            "path": "force-app/main/default/objects/Order__c/Order__c.object-meta.xml" },
+    { "id": "CustomField:Order__c.Total_Amount__c",     "type": "CustomField", "name": "Order__c.Total_Amount__c",     "path": "force-app/main/default/objects/Order__c/fields/Total_Amount__c.field-meta.xml" },
+    { "id": "CustomField:Order__c.Discount_Percent__c", "type": "CustomField", "name": "Order__c.Discount_Percent__c", "path": "force-app/main/default/objects/Order__c/fields/Discount_Percent__c.field-meta.xml" },
+    { "id": "CustomField:Order__c.Status__c",           "type": "CustomField", "name": "Order__c.Status__c",           "path": "force-app/main/default/objects/Order__c/fields/Status__c.field-meta.xml" },
+    { "id": "CustomField:Order__c.Legacy_Code__c",      "type": "CustomField", "name": "Order__c.Legacy_Code__c",      "path": "force-app/main/default/objects/Order__c/fields/Legacy_Code__c.field-meta.xml" }
+  ],
+
+  "edges": [
+    { "source": "ApexTrigger:OrderTrigger", "target": "CustomObject:Order__c", "relation_type": "TRIGGER_ON_OBJECT", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/triggers/OrderTrigger.trigger", "line": 5 }] },
+    { "source": "ApexTrigger:OrderTrigger", "target": "ApexClass:OrderValidator", "relation_type": "APEX_METHOD_CALL", "symbol": "validate", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/triggers/OrderTrigger.trigger", "line": 6 }] },
+    { "source": "ApexTrigger:OrderTrigger", "target": "ApexClass:OrderService", "relation_type": "APEX_METHOD_CALL", "symbol": "applyDiscounts", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/triggers/OrderTrigger.trigger", "line": 7 }] },
+
+    { "source": "ApexClass:OrderController", "target": "CustomObject:Order__c", "relation_type": "APEX_OBJECT_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderController.cls", "line": 8 }, { "file": "force-app/main/default/classes/OrderController.cls", "line": 10 }] },
+    { "source": "ApexClass:OrderController", "target": "CustomField:Order__c.Total_Amount__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderController.cls", "line": 9 }, { "file": "force-app/main/default/classes/OrderController.cls", "line": 17 }, { "file": "force-app/main/default/classes/OrderController.cls", "line": 18 }] },
+    { "source": "ApexClass:OrderController", "target": "CustomField:Order__c.Discount_Percent__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderController.cls", "line": 9 }] },
+    { "source": "ApexClass:OrderController", "target": "CustomField:Order__c.Status__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderController.cls", "line": 9 }, { "file": "force-app/main/default/classes/OrderController.cls", "line": 18 }] },
+    { "source": "ApexClass:OrderController", "target": "ApexClass:OrderService", "relation_type": "APEX_METHOD_CALL", "symbol": "calculateDiscount", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderController.cls", "line": 18 }] },
+
+    { "source": "ApexClass:OrderDiscountAction", "target": "ApexClass:OrderService", "relation_type": "APEX_METHOD_CALL", "symbol": "calculateDiscount", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderDiscountAction.cls", "line": 15 }] },
+
+    { "source": "ApexClass:OrderValidator", "target": "CustomObject:Order__c", "relation_type": "APEX_OBJECT_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderValidator.cls", "line": 7 }, { "file": "force-app/main/default/classes/OrderValidator.cls", "line": 8 }] },
+    { "source": "ApexClass:OrderValidator", "target": "CustomField:Order__c.Total_Amount__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderValidator.cls", "line": 9 }] },
+    { "source": "ApexClass:OrderValidator", "target": "CustomField:Order__c.Legacy_Code__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderValidator.cls", "line": 12 }] },
+
+    { "source": "ApexClass:OrderService", "target": "CustomObject:Order__c", "relation_type": "APEX_OBJECT_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderService.cls", "line": 25 }, { "file": "force-app/main/default/classes/OrderService.cls", "line": 26 }] },
+    { "source": "ApexClass:OrderService", "target": "CustomField:Order__c.Discount_Percent__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderService.cls", "line": 27 }] },
+    { "source": "ApexClass:OrderService", "target": "CustomField:Order__c.Total_Amount__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderService.cls", "line": 27 }] },
+    { "source": "ApexClass:OrderService", "target": "CustomField:Order__c.Status__c", "relation_type": "APEX_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderService.cls", "line": 27 }] },
+
+    { "source": "ApexClass:LegacyOrderJob", "target": "ApexClass:OrderService", "relation_type": "APEX_TYPE_REFERENCE", "confidence": "UNRESOLVED_DYNAMIC",
+      "note": "Resolved only by following the SERVICE_NAME constant into Type.forName. An engine may report this, but only as dynamic.",
+      "evidence": [{ "file": "force-app/main/default/classes/LegacyOrderJob.cls", "line": 10 }, { "file": "force-app/main/default/classes/LegacyOrderJob.cls", "line": 13 }] },
+    { "source": "ApexClass:LegacyOrderJob", "target": "CustomObject:Order__c", "relation_type": "APEX_OBJECT_REFERENCE", "confidence": "UNRESOLVED_DYNAMIC",
+      "note": "Object name appears only inside a dynamic SOQL string literal.",
+      "evidence": [{ "file": "force-app/main/default/classes/LegacyOrderJob.cls", "line": 16 }] },
+
+    { "source": "ApexClass:OrderServiceTest", "target": "ApexClass:OrderService", "relation_type": "TEST_REFERENCE", "symbol": "calculateDiscount", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/classes/OrderServiceTest.cls", "line": 10 }, { "file": "force-app/main/default/classes/OrderServiceTest.cls", "line": 16 }, { "file": "force-app/main/default/classes/OrderServiceTest.cls", "line": 22 }] },
+
+    { "source": "LwcBundle:orderSummary", "target": "ApexClass:OrderController", "relation_type": "LWC_APEX_IMPORT", "symbol": "getOrderSummary", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/lwc/orderSummary/orderSummary.js", "line": 2 }] },
+    { "source": "LwcBundle:orderSummary", "target": "CustomField:Order__c.Total_Amount__c", "relation_type": "LWC_SCHEMA_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/lwc/orderSummary/orderSummary.js", "line": 3 }] },
+    { "source": "LwcBundle:orderSummary", "target": "CustomObject:Order__c", "relation_type": "LWC_SCHEMA_OBJECT_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/lwc/orderSummary/orderSummary.js", "line": 3 }] },
+
+    { "source": "Flow:OrderApproval", "target": "CustomObject:Order__c", "relation_type": "FLOW_TRIGGER_OBJECT", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/flows/OrderApproval.flow-meta.xml", "line": 12 }] },
+    { "source": "Flow:OrderApproval", "target": "ApexClass:OrderDiscountAction", "relation_type": "FLOW_APEX_ACTION", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/flows/OrderApproval.flow-meta.xml", "line": 41 }] },
+    { "source": "Flow:OrderApproval", "target": "CustomField:Order__c.Status__c", "relation_type": "FLOW_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/flows/OrderApproval.flow-meta.xml", "line": 26 }, { "file": "force-app/main/default/flows/OrderApproval.flow-meta.xml", "line": 52 }] },
+    { "source": "Flow:OrderApproval", "target": "CustomField:Order__c.Total_Amount__c", "relation_type": "FLOW_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/flows/OrderApproval.flow-meta.xml", "line": 46 }] },
+    { "source": "Flow:OrderApproval", "target": "CustomField:Order__c.Discount_Percent__c", "relation_type": "FLOW_FIELD_REFERENCE", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/flows/OrderApproval.flow-meta.xml", "line": 64 }] },
+
+    { "source": "CustomField:Order__c.Total_Amount__c",     "target": "CustomObject:Order__c", "relation_type": "FIELD_OF_OBJECT", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/objects/Order__c/fields/Total_Amount__c.field-meta.xml", "line": 1 }] },
+    { "source": "CustomField:Order__c.Discount_Percent__c", "target": "CustomObject:Order__c", "relation_type": "FIELD_OF_OBJECT", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/objects/Order__c/fields/Discount_Percent__c.field-meta.xml", "line": 1 }] },
+    { "source": "CustomField:Order__c.Status__c",           "target": "CustomObject:Order__c", "relation_type": "FIELD_OF_OBJECT", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/objects/Order__c/fields/Status__c.field-meta.xml", "line": 1 }] },
+    { "source": "CustomField:Order__c.Legacy_Code__c",      "target": "CustomObject:Order__c", "relation_type": "FIELD_OF_OBJECT", "confidence": "CONFIRMED_STATIC",
+      "evidence": [{ "file": "force-app/main/default/objects/Order__c/fields/Legacy_Code__c.field-meta.xml", "line": 1 }] }
+  ],
+
+  "must_not_contain": [
+    { "source": "ApexClass:LegacyOrderJob", "target": "ApexClass:OrderService", "confidence": "CONFIRMED_STATIC",
+      "reason": "The reference is built from a string constant and resolved by Type.forName at runtime. Claiming it as confirmed is a fabricated dependency." },
+    { "source": "LwcBundle:orderSummary", "target": "ApexClass:OrderService",
+      "reason": "The component reaches OrderService only through OrderController. A direct edge would be invented. It must appear as a two-hop path instead." },
+    { "source": "ApexClass:LegacyOrderJob", "target": "StandardType:Schedulable",
+      "reason": "Salesforce standard types are not components in this repository and must not become graph nodes." }
+  ],
+
+  "impact_scenarios": [
+    {
+      "id": "S1",
+      "name": "calculateDiscount signature change",
+      "change": "OrderService.calculateDiscount gains a third parameter (Boolean applyCap) in the head commit.",
+      "changed_components": ["ApexClass:OrderService"],
+      "changed_symbols": ["OrderService.calculateDiscount"],
+      "expected_findings": ["POTENTIAL_BREAKING_CHANGE: public method signature changed"],
+      "expected_affected": {
+        "depth_1": ["ApexClass:OrderController", "ApexClass:OrderDiscountAction", "ApexTrigger:OrderTrigger", "ApexClass:OrderServiceTest"],
+        "depth_2": ["LwcBundle:orderSummary", "Flow:OrderApproval"]
+      },
+      "expected_unresolved": ["ApexClass:LegacyOrderJob"],
+      "expected_related_tests": ["ApexClass:OrderServiceTest"],
+      "notes": "OrderTrigger is depth 1 because it calls applyDiscounts, which calls the changed method internally. orderSummary and OrderApproval must be reported with their full path, not as direct callers."
+    },
+    {
+      "id": "S2",
+      "name": "Legacy_Code__c field deletion",
+      "change": "The Legacy_Code__c field metadata file is deleted in the head commit while OrderValidator still references it.",
+      "changed_components": ["CustomField:Order__c.Legacy_Code__c"],
+      "expected_findings": ["BROKEN_REFERENCE: deleted field is still referenced in Apex"],
+      "expected_affected": {
+        "depth_1": ["ApexClass:OrderValidator"],
+        "depth_2": ["ApexTrigger:OrderTrigger"]
+      },
+      "expected_unresolved": [],
+      "expected_related_tests": [],
+      "notes": "No test covers OrderValidator. The test advisor must report a coverage gap rather than an empty list without comment."
+    }
+  ]
+}

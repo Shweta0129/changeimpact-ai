@@ -1,0 +1,15 @@
+<template>
+    <lightning-card title="Order Summary" icon-name="standard:orders">
+        <div class="slds-var-m-around_medium">
+            <template if:true={summary}>
+                <p>Total: {summary.total}</p>
+                <template if:true={hasDiscount}>
+                    <p>Discount: {summary.discount}</p>
+                </template>
+            </template>
+            <template if:true={error}>
+                <p class="slds-text-color_error">Unable to load order summary.</p>
+            </template>
+        </div>
+    </lightning-card>
+</template>

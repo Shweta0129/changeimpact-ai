@@ -6,9 +6,10 @@ Reads a Salesforce DX repository and a Git diff, builds a typed cross-layer depe
 reports what a change can reach — with the source evidence for every claim, at pull-request time,
 without connecting to a Salesforce org.
 
-> **Status: in development.** Phases 1–4 of 8 are complete: the fixture and its ground truth,
-> repository ingestion, the parsers, and the dependency graph with Git-diff impact analysis.
-> Still to come: the AI explanation layer, the report and pull-request bot, and the web console.
+> **Status: in development.** Phases 1–5 of 8 are complete: the fixture and its ground truth,
+> repository ingestion, the parsers, the dependency graph with Git-diff impact analysis, and the
+> AI explanation layer. Still to come: the release report and pull-request bot, and the web
+> console.
 
 ---
 
@@ -141,6 +142,44 @@ These are enforced by tests, not just stated.
   deterministic report. The AI layer is an explanation layer, not a dependency source.
 - **No safe-to-deploy verdict.** The product reports risk factors and evidence. A person decides.
 
+## How the AI layer is kept honest
+
+The model explains the analysis. It cannot extend it, and it is off by default.
+
+**It only ever sees a bounded evidence bundle.** Not the repository — a list of findings,
+dependency paths and changed declarations, each anchored to a single trimmed source line. Every
+item carries an identifier such as `E-007`. Snippets are redacted for credentials before they are
+added, unconditionally rather than as an option someone can forget. Caps on evidence items and
+paths are enforced, and when one bites the report says what the model was not shown.
+
+**Every material claim must cite an identifier from that bundle**, and every citation is checked
+back against it. There are three ways a claim fails, and all three drop it from the report:
+
+| The model does this | What happens |
+| --- | --- |
+| Cites `E-999` when the bundle ends at `E-024` | Claim removed, counted as unsupported |
+| Names `ApexClass:PhantomService`, which is not a component | Claim removed |
+| Cites nothing at all | Refused by the schema before parsing completes |
+
+The **unsupported-claim rate** is published next to the explanation. A model that invents one
+claim in five is something a reader needs in order to weigh the other four.
+
+**The summary is prose, so it cannot be citation-checked.** Instead it is scanned for
+Salesforce-shaped names — `Ghost__c`, or multi-hump camel case like `PhantomService` — that the
+bundle never mentioned, and any it finds are flagged as unverified. This is a weaker signal than
+citation checking and is labelled as such rather than used to reject anything.
+
+**The schema has no field in which a test could be claimed as executed.** Recommended tests are
+suggestions by construction, not by instruction.
+
+**Failure degrades rather than propagates.** Malformed JSON is retried once with the error quoted
+back; an unreachable provider, an invalid key or an unparseable reply all leave the deterministic
+report untouched and say why there is no explanation.
+
+Run it with `--ai`, after setting a provider in `.env`. `ollama` runs a model on your own machine
+for nothing and sends no data anywhere; `anthropic` and `openai` are hosted and need a key. With
+no provider configured the command still works and prints the deterministic report alone.
+
 ## Project layout
 
 ```
@@ -149,7 +188,7 @@ src/changeimpact/
   parsers/    Apex tokenizer and parser, Flow XML, LWC JavaScript, object metadata
   graph/      typed dependency graph, traversal, path explanation
   impact/     base/head diff, changed symbols, breaking-change detection
-  ai/         evidence bundling, schema-validated output, claim validation
+  ai/         redaction, evidence bundling, schema-validated output, claim validation
   report/     release report assembly and export
 fixtures/
   salesforce-demo/   the fixture project and its hand-written oracle

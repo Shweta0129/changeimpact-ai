@@ -14,6 +14,7 @@ from pathlib import Path
 
 import typer
 
+from changeimpact.ai.explain import explain
 from changeimpact.evaluation import evaluate_graph, load_oracle, score_scenarios
 from changeimpact.graph.traversal import DEFAULT_MAX_DEPTH
 from changeimpact.impact.engine import analyse_change, analyse_snapshot
@@ -175,10 +176,16 @@ def impact_command(
         None, "--subpath", help="Project directory within the repository."
     ),
     depth: int = typer.Option(DEFAULT_MAX_DEPTH, "--depth", help="Maximum traversal depth."),
+    ai: bool = typer.Option(
+        False,
+        "--ai/--no-ai",
+        help="Add an AI explanation. Requires CHANGEIMPACT_AI_PROVIDER to be set.",
+    ),
     as_json: bool = typer.Option(False, "--json", help="Emit the report as JSON."),
     output: Path | None = typer.Option(None, "--out", help="Write JSON to this file."),
 ) -> None:
     """Analyse what a change between two revisions can affect."""
+    explanation = None
     with tempfile.TemporaryDirectory() as workspace:
         root = Path(workspace)
         try:
@@ -189,14 +196,17 @@ def impact_command(
             typer.secho(str(exc), fg=typer.colors.RED, err=True)
             raise typer.Exit(code=2) from exc
 
+        analysed_base = analyse_snapshot(base_snapshot.root, base)
+        analysed_head = analyse_snapshot(head_snapshot.root, head)
         report = analyse_change(
-            analyse_snapshot(base_snapshot.root, base),
-            analyse_snapshot(head_snapshot.root, head),
-            max_depth=depth,
-            file_changes=files,
+            analysed_base, analysed_head, max_depth=depth, file_changes=files
         )
+        if ai:
+            explanation = explain(report, analysed_head, analysed_base)
 
     payload = report.to_dict()
+    if explanation is not None:
+        payload["ai"] = explanation.to_dict()
     if output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -207,6 +217,8 @@ def impact_command(
         return
 
     _print_impact(report)
+    if explanation is not None:
+        _print_explanation(explanation)
 
 
 @app.command("evaluate")
@@ -299,6 +311,63 @@ def _print_impact(report) -> None:
     typer.echo("\nLIMITATIONS")
     for note in report.limitations:
         typer.echo(f"  - {note}")
+
+
+def _print_explanation(result) -> None:
+    typer.echo("\n" + "=" * 72)
+    typer.echo("AI EXPLANATION")
+
+    if not result.available:
+        typer.secho(f"  not generated ({result.status})", fg=typer.colors.YELLOW)
+        if result.error:
+            typer.echo(f"  {result.error}")
+        for note in result.notes:
+            typer.echo(f"  {note}")
+        return
+
+    provider = result.provider
+    typer.echo(
+        f"  model {provider.model} via {provider.provider} · {result.fingerprint_line()}"
+    )
+
+    validation = result.validation
+    colour = typer.colors.GREEN if validation.is_clean else typer.colors.YELLOW
+    typer.secho(
+        f"  {validation.accepted_claims}/{validation.total_claims} claims verified "
+        f"against the evidence bundle "
+        f"(unsupported rate {validation.unsupported_claim_rate:.0%})",
+        fg=colour,
+    )
+
+    explanation = result.explanation
+    typer.echo(f"\n  {explanation.summary}\n")
+
+    if explanation.risk_factors:
+        typer.echo("  RISK FACTORS")
+        for factor in explanation.risk_factors:
+            typer.echo(f"    [{factor.severity}] {factor.title}")
+            typer.echo(f"        {factor.explanation}")
+            typer.echo(f"        cites {', '.join(factor.evidence_ids)}")
+
+    if explanation.recommended_tests:
+        typer.echo("\n  SUGGESTED TESTS (not written, not executed)")
+        for test in explanation.recommended_tests:
+            typer.echo(f"    {test.title} -> {test.target_component_id}")
+            typer.echo(f"        {test.rationale}")
+
+    if explanation.uncertainties:
+        typer.echo("\n  UNCERTAINTIES")
+        for item in explanation.uncertainties:
+            typer.echo(f"    - {item}")
+
+    if validation.rejected:
+        typer.secho("\n  REMOVED CLAIMS", fg=typer.colors.RED)
+        for claim in validation.rejected:
+            typer.echo(f"    {claim.kind}: {claim.label}")
+            typer.echo(f"        {claim.reason}")
+
+    for note in result.notes:
+        typer.echo(f"\n  note: {note}")
 
 
 def _print_evaluation(evaluation) -> None:

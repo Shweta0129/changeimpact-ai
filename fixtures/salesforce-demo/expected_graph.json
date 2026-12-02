@@ -130,6 +130,8 @@
       "change": "OrderService.calculateDiscount gains a third parameter (Boolean applyCap) in the head commit. The three Apex call sites inside the repository are updated in the same commit, so the project still compiles. The behaviour of the method changes for every caller because a cap is now applied.",
       "changed_components": ["ApexClass:OrderService", "ApexClass:OrderController", "ApexClass:OrderDiscountAction", "ApexClass:OrderServiceTest"],
       "changed_symbols": ["OrderService.calculateDiscount"],
+      "origins": ["ApexClass:OrderService"],
+      "origins_note": "Impact is measured from the component whose declaration changed, not from every file the commit touched. OrderController, OrderDiscountAction and OrderServiceTest are changed because their call sites were updated, but they cause nothing; treating them as origins would report their own consumers as affected and bury the real finding.",
       "expected_findings": [
         "POTENTIAL_BREAKING_CHANGE: public method signature changed",
         "BEHAVIOUR_CHANGE: a discount cap is now applied, altering results for all callers"
@@ -147,6 +149,8 @@
       "name": "Legacy_Code__c field deletion",
       "change": "The Legacy_Code__c field metadata file is deleted in the head commit while OrderValidator still references it.",
       "changed_components": ["CustomField:Order__c.Legacy_Code__c"],
+      "origins": ["CustomField:Order__c.Legacy_Code__c"],
+      "origins_note": "The field is deleted at head, so its consumers are found in the base graph.",
       "expected_findings": ["BROKEN_REFERENCE: deleted field is still referenced in Apex"],
       "expected_affected": {
         "depth_1": ["ApexClass:OrderValidator"],

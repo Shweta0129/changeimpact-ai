@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 import typer
 
+from changeimpact.evaluation import evaluate_graph, load_oracle, score_scenarios
+from changeimpact.graph.traversal import DEFAULT_MAX_DEPTH
+from changeimpact.impact.engine import analyse_change, analyse_snapshot
+from changeimpact.impact.snapshots import GitUnavailable, changed_files, export_ref
 from changeimpact.ingest.inventory import scan
 from changeimpact.ingest.project import NotASalesforceProject
 from changeimpact.ingest.safety import SafetyLimits
@@ -110,6 +115,234 @@ def parse_command(
         return
 
     _print_parse_summary(results)
+
+
+@app.command("graph")
+def graph_command(
+    path: Path = typer.Argument(..., help="Path to a Salesforce DX project."),
+    component: str | None = typer.Option(
+        None, "--component", help="Show one component's inbound and outbound edges."
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Emit the whole graph as JSON."),
+    output: Path | None = typer.Option(None, "--out", help="Write JSON to this file."),
+) -> None:
+    """Build the dependency graph for a repository."""
+    snapshot = _analyse(path, "working tree")
+    graph = snapshot.graph
+
+    if output is not None or as_json:
+        payload = graph.to_dict()
+        if output is not None:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+            typer.echo(f"Wrote {output}")
+        if as_json:
+            json.dump(payload, sys.stdout, indent=2)
+            sys.stdout.write("\n")
+        return
+
+    if component is not None:
+        if not graph.has_node(component):
+            typer.secho(f"No component {component!r}.", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2)
+        typer.echo(f"{component}\n")
+        typer.echo("  depends on")
+        for edge in graph.outgoing(component) or []:
+            typer.echo(f"    {edge.relation_type.value:28} {edge.target}")
+        typer.echo("\n  depended on by")
+        for edge in graph.incoming(component) or []:
+            typer.echo(f"    {edge.relation_type.value:28} {edge.source}")
+        return
+
+    typer.echo(f"{len(graph.nodes)} components, {len(graph.edges)} edges")
+    typer.echo(f"{len(graph.unresolved)} reference(s) to types outside this repository\n")
+    for relation, count in graph.counts_by_relation().items():
+        typer.echo(f"  {relation:28} {count}")
+
+    cycles = graph.cycles()
+    if cycles:
+        typer.echo(f"\n{len(cycles)} dependency cycle(s), reported as observations:")
+        for cycle in cycles:
+            typer.echo(f"  {' -> '.join(cycle)}")
+
+
+@app.command("impact")
+def impact_command(
+    repo: Path = typer.Argument(..., help="Git repository containing the project."),
+    base: str = typer.Option(..., "--base", help="Base git ref."),
+    head: str = typer.Option(..., "--head", help="Head git ref."),
+    subpath: str | None = typer.Option(
+        None, "--subpath", help="Project directory within the repository."
+    ),
+    depth: int = typer.Option(DEFAULT_MAX_DEPTH, "--depth", help="Maximum traversal depth."),
+    as_json: bool = typer.Option(False, "--json", help="Emit the report as JSON."),
+    output: Path | None = typer.Option(None, "--out", help="Write JSON to this file."),
+) -> None:
+    """Analyse what a change between two revisions can affect."""
+    with tempfile.TemporaryDirectory() as workspace:
+        root = Path(workspace)
+        try:
+            base_snapshot = export_ref(repo, base, root / "base", subpath)
+            head_snapshot = export_ref(repo, head, root / "head", subpath)
+            files = changed_files(repo, base, head, subpath)
+        except GitUnavailable as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+
+        report = analyse_change(
+            analyse_snapshot(base_snapshot.root, base),
+            analyse_snapshot(head_snapshot.root, head),
+            max_depth=depth,
+            file_changes=files,
+        )
+
+    payload = report.to_dict()
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        typer.echo(f"Wrote {output}")
+    if as_json:
+        json.dump(payload, sys.stdout, indent=2)
+        sys.stdout.write("\n")
+        return
+
+    _print_impact(report)
+
+
+@app.command("evaluate")
+def evaluate_command(
+    repo: Path = typer.Argument(..., help="Git repository containing the fixture."),
+    oracle: Path = typer.Option(..., "--oracle", help="Path to expected_graph.json."),
+    subpath: str | None = typer.Option(
+        None, "--subpath", help="Project directory within the repository."
+    ),
+    markdown: bool = typer.Option(False, "--markdown", help="Emit the README table."),
+    output: Path | None = typer.Option(None, "--out", help="Write JSON to this file."),
+) -> None:
+    """Score the engine against hand-written ground truth."""
+    truth = load_oracle(oracle)
+    with tempfile.TemporaryDirectory() as workspace:
+        root = Path(workspace)
+        try:
+            base = export_ref(repo, truth["base_ref"], root / "base", subpath)
+            head = export_ref(repo, truth["head_ref"], root / "head", subpath)
+        except GitUnavailable as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+
+        base_snapshot = analyse_snapshot(base.root, truth["base_ref"])
+        head_snapshot = analyse_snapshot(head.root, truth["head_ref"])
+
+    evaluation = evaluate_graph(base_snapshot.graph, truth)
+    evaluation.scenarios = score_scenarios(truth, base_snapshot.graph, head_snapshot.graph)
+
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(evaluation.to_dict(), indent=2) + "\n", encoding="utf-8")
+        typer.echo(f"Wrote {output}")
+
+    if markdown:
+        typer.echo(evaluation.to_markdown())
+    else:
+        _print_evaluation(evaluation)
+
+    if not evaluation.is_clean:
+        raise typer.Exit(code=1)
+
+
+def _analyse(path: Path, label: str):
+    try:
+        return analyse_snapshot(path, label, SafetyLimits.from_env())
+    except NotASalesforceProject as exc:
+        typer.secho(f"Not a Salesforce DX project: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2) from exc
+
+
+def _print_impact(report) -> None:
+    typer.echo(f"{report.base_label} .. {report.head_label}\n")
+
+    typer.echo("CHANGED")
+    for component_id in report.changes.changed_component_ids:
+        marker = " (origin)" if component_id in report.changes.origin_ids else ""
+        typer.echo(f"  {component_id}{marker}")
+
+    typer.echo("\nFINDINGS")
+    if not report.findings:
+        typer.echo("  none")
+    for finding in report.findings:
+        colour = {
+            "high": typer.colors.RED,
+            "medium": typer.colors.YELLOW,
+        }.get(finding.severity.value)
+        typer.secho(f"  [{finding.severity.value}] {finding.title}", fg=colour)
+        typer.echo(f"      {finding.detail}")
+        for location in finding.evidence[:3]:
+            typer.echo(f"      evidence: {location}")
+
+    typer.echo("\nAFFECTED")
+    for depth, members in report.radius.by_depth().items():
+        typer.echo(f"  depth {depth}")
+        for component_id in members:
+            path = report.radius.affected[component_id]
+            typer.echo(f"    {component_id}")
+            typer.echo(f"        {path.describe()}")
+
+    if report.radius.unresolved:
+        typer.echo("\nUNRESOLVED (reachable only through a runtime-resolved reference)")
+        for component_id in sorted(report.radius.unresolved):
+            typer.echo(f"  {component_id}")
+
+    typer.echo("\nRELATED TESTS (existing; not executed here)")
+    for test in report.related_tests or ["  none"]:
+        typer.echo(f"  {test}" if report.related_tests else test)
+
+    typer.echo("\nLIMITATIONS")
+    for note in report.limitations:
+        typer.echo(f"  - {note}")
+
+
+def _print_evaluation(evaluation) -> None:
+    node = evaluation.node_score
+    typer.echo(
+        f"Nodes      {node.true_positives}/{node.expected} found, "
+        f"{node.false_positives} unexpected"
+    )
+    overall = evaluation.overall
+    typer.echo(
+        f"Edges      precision {overall.precision:.2f}  recall {overall.recall:.2f}  "
+        f"({overall.true_positives} correct, {overall.false_positives} wrong, "
+        f"{overall.false_negatives} missed)\n"
+    )
+    for score in evaluation.by_relation:
+        typer.echo(
+            f"  {score.label:30} P {score.precision:.2f}  R {score.recall:.2f}  "
+            f"({score.expected} expected)"
+        )
+
+    if evaluation.false_positive_detail:
+        typer.secho("\nFalse positives", fg=typer.colors.RED)
+        for key in evaluation.false_positive_detail:
+            typer.echo(f"  {key}")
+    if evaluation.false_negative_detail:
+        typer.secho("\nMissed edges", fg=typer.colors.RED)
+        for key in evaluation.false_negative_detail:
+            typer.echo(f"  {key}")
+    if evaluation.forbidden_violations:
+        typer.secho("\nForbidden edges produced", fg=typer.colors.RED)
+        for violation in evaluation.forbidden_violations:
+            typer.echo(f"  {violation}")
+
+    typer.echo("\nScenarios")
+    for scenario in evaluation.scenarios:
+        status = "exact" if scenario.exact_match else "MISMATCH"
+        typer.echo(f"  {scenario.scenario_id}  {scenario.name}: {status}")
+        for label, items in (
+            ("missing", scenario.missing),
+            ("unexpected", scenario.unexpected),
+            ("wrong depth", scenario.wrong_depth),
+        ):
+            for item in items:
+                typer.echo(f"      {label}: {item}")
 
 
 def _print_parse_summary(results: dict) -> None:

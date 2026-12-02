@@ -6,9 +6,9 @@ Reads a Salesforce DX repository and a Git diff, builds a typed cross-layer depe
 reports what a change can reach — with the source evidence for every claim, at pull-request time,
 without connecting to a Salesforce org.
 
-> **Status: in development.** Phase 1 of 8 is complete: the fixture project and its hand-written
-> ground truth. The analysis engine is being built against it. Accuracy numbers appear in this
-> README once they are measured, and not before.
+> **Status: in development.** Phases 1–4 of 8 are complete: the fixture and its ground truth,
+> repository ingestion, the parsers, and the dependency graph with Git-diff impact analysis.
+> Still to come: the AI explanation layer, the report and pull-request bot, and the web console.
 
 ---
 
@@ -37,6 +37,92 @@ ChangeImpact analyses the **repository**, at **diff time**, with **no org connec
 3. **Measured, not asserted.** A labelled fixture repository defines the true dependency graph by
    hand. Precision and recall are computed per relationship type and published here. Where the
    engine cannot resolve a reference it says so, and that is scored too.
+
+## Measured accuracy
+
+Scored by `changeimpact evaluate` against [the hand-written oracle](fixtures/salesforce-demo/expected_graph.json),
+which lists every dependency edge in the fixture with its evidence lines. An edge counts as
+correct only when its source, target, relationship type **and confidence** all match; reporting a
+runtime-resolved reference as confirmed is scored as wrong, not as a near miss.
+
+| Relationship type | Expected | Reported | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| APEX_FIELD_REFERENCE | 10 | 10 | 1.00 | 1.00 |
+| APEX_METHOD_CALL | 4 | 4 | 1.00 | 1.00 |
+| APEX_OBJECT_REFERENCE | 4 | 4 | 1.00 | 1.00 |
+| APEX_TYPE_REFERENCE | 1 | 1 | 1.00 | 1.00 |
+| FIELD_OF_OBJECT | 4 | 4 | 1.00 | 1.00 |
+| FLOW_APEX_ACTION | 1 | 1 | 1.00 | 1.00 |
+| FLOW_FIELD_REFERENCE | 3 | 3 | 1.00 | 1.00 |
+| FLOW_TRIGGER_OBJECT | 1 | 1 | 1.00 | 1.00 |
+| LWC_APEX_IMPORT | 1 | 1 | 1.00 | 1.00 |
+| LWC_SCHEMA_FIELD_REFERENCE | 1 | 1 | 1.00 | 1.00 |
+| LWC_SCHEMA_OBJECT_REFERENCE | 1 | 1 | 1.00 | 1.00 |
+| TEST_REFERENCE | 1 | 1 | 1.00 | 1.00 |
+| TRIGGER_ON_OBJECT | 1 | 1 | 1.00 | 1.00 |
+| **All relationships** | **33** | **33** | **1.00** | **1.00** |
+
+Nodes: 14 of 14 found, 0 invented. Forbidden edges produced: 0. Both labelled impact scenarios
+reproduce their expected affected set, at the expected depth, exactly.
+
+### What these numbers do not mean
+
+They are the most over-interpretable thing in this repository, so read the limits first.
+
+- **The fixture has 14 components.** A real org has thousands. Nothing here predicts behaviour at
+  that scale, and the honest expectation is that precision and recall both fall on real code.
+- **The same author wrote the oracle and the engine.** Independent ground truth would be stronger
+  evidence. The mitigation is that the oracle was written first, before any engine code existed,
+  and is committed separately; where the engine later found something the oracle lacked, the
+  oracle was amended with a `note` saying what was added and why, rather than silently.
+- **The fixture was built to exercise the features the engine has.** It contains the cross-layer
+  relationships, the dynamic references and the deletion case the engine handles. It does not
+  contain managed packages, platform events, permission-set references, Aura, relationship-path
+  field access, or the dozen Flow element types nobody has implemented yet.
+- **A perfect score means the engine agrees with one labelled repository.** It is a regression
+  guard, not a general accuracy claim.
+
+The number worth watching is what happens when these are run against a public Salesforce
+repository the oracle's author did not design. That is not done yet, and the table will say so
+when it is.
+
+Reproduce the table with:
+
+```bash
+changeimpact evaluate . --oracle fixtures/salesforce-demo/expected_graph.json --subpath fixtures/salesforce-demo --markdown
+```
+
+## What it reports
+
+Running the demo change through `changeimpact impact`:
+
+```
+CHANGED
+  ApexClass:OrderController
+  ApexClass:OrderDiscountAction
+  ApexClass:OrderService (origin)
+  ApexClass:OrderServiceTest
+  CustomField:Order__c.Legacy_Code__c (origin)
+
+FINDINGS
+  [high] Public method signature changed
+  [high] Reference to a deleted component
+  [medium] Public method body changed
+  [medium] Affected components with no referencing test
+
+AFFECTED
+  depth 2
+    LwcBundle:orderSummary
+        LwcBundle:orderSummary --LWC_APEX_IMPORT.getOrderSummary--> ApexClass:OrderController
+        --APEX_METHOD_CALL.calculateDiscount--> ApexClass:OrderService
+
+UNRESOLVED (reachable only through a runtime-resolved reference)
+  ApexClass:LegacyOrderJob
+```
+
+Five files changed; two of them caused anything. The distinction matters: a class whose call
+sites were updated to match someone else's new signature is changed, but it is not the cause, and
+treating it as one would report its own consumers as affected and bury the real finding.
 
 ## Design commitments
 

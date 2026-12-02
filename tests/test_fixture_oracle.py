@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from changeimpact.impact.snapshots import GitUnavailable, find_ref
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_ROOT = REPO_ROOT / "fixtures" / "salesforce-demo"
 ORACLE_PATH = FIXTURE_ROOT / "expected_graph.json"
@@ -40,7 +42,7 @@ def _git_show(ref: str, repo_relative_path: str) -> str | None:
     would produce false failures if the tests read from disk.
     """
     result = subprocess.run(
-        ["git", "show", f"{ref}:{repo_relative_path}"],
+        ["git", "show", f"{_resolvable(ref)}:{repo_relative_path}"],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -49,6 +51,14 @@ def _git_show(ref: str, repo_relative_path: str) -> str | None:
     if result.returncode != 0:
         return None
     return result.stdout
+
+
+def _resolvable(ref: str) -> str:
+    """Accept origin/<ref> when CI has no local branch of that name."""
+    try:
+        return find_ref(REPO_ROOT, ref)
+    except GitUnavailable:
+        return ref
 
 
 def _fixture_path_in_repo(path: str) -> str:
@@ -154,7 +164,7 @@ def test_head_ref_differs_from_base_ref(oracle: dict) -> None:
     assert oracle["head_ref"] != oracle["base_ref"]
     for ref in (oracle["base_ref"], oracle["head_ref"]):
         resolved = subprocess.run(
-            ["git", "rev-parse", "--verify", ref],
+            ["git", "rev-parse", "--verify", _resolvable(ref)],
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,

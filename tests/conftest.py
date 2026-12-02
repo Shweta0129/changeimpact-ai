@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from changeimpact.impact.snapshots import GitUnavailable, find_ref
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_SUBPATH = "fixtures/salesforce-demo"
 
@@ -27,13 +29,25 @@ def git(*args: str) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, check=False)
 
 
+def resolve(ref: str) -> str:
+    """A name for ``ref`` this checkout can resolve, trying origin/ as a fallback.
+
+    CI checks out one branch and leaves the rest as remote tracking refs, so
+    the tests must look for origin/main when main is not a local branch.
+    """
+    try:
+        return find_ref(REPO_ROOT, ref)
+    except GitUnavailable as exc:
+        pytest.skip(str(exc))
+
+
 def export_fixture(ref: str, destination: Path) -> Path:
     """Extract the fixture project as it exists at ``ref`` into ``destination``.
 
     Uses ``git archive`` so the extracted tree reflects the committed content,
     including files the working tree has since deleted or modified.
     """
-    result = git("archive", "--format=tar", f"{ref}:{FIXTURE_SUBPATH}")
+    result = git("archive", "--format=tar", f"{resolve(ref)}:{FIXTURE_SUBPATH}")
     if result.returncode != 0:
         pytest.skip(f"git archive failed for {ref}: {result.stderr.decode(errors='replace')}")
 

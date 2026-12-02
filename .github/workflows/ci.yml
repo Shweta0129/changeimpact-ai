@@ -23,6 +23,12 @@ jobs:
           # has to be present.
           fetch-depth: 0
 
+      - name: Fetch the other branches
+        # fetch-depth: 0 gets the full history of the checked-out branch, but
+        # actions/checkout creates a local ref only for that one. The analysis
+        # compares two revisions, so the rest have to exist as origin/* refs.
+        run: git fetch --no-tags --prune origin "+refs/heads/*:refs/remotes/origin/*"
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

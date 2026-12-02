@@ -81,7 +81,8 @@ def test_scan_returns_an_inventory(client) -> None:
 def test_scanning_something_that_is_not_a_project_is_a_400(client) -> None:
     response = client.post("/api/v1/scans", json={"path": "changeimpact-ai/docs"})
     assert response.status_code == 400
-    assert "Salesforce" in response.json()["detail"]
+    # Assert on the message, not on words that happen to appear in the path.
+    assert "sfdx-project.json" in response.json()["detail"]
 
 
 def test_analysis_produces_a_stored_report(client, oracle: dict) -> None:

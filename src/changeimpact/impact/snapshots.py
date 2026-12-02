@@ -64,9 +64,33 @@ def run_git(repo: Path, *args: str) -> str:
     return result.stdout
 
 
+def find_ref(repo: Path, ref: str) -> str:
+    """Return a name for ``ref`` that this checkout can actually resolve.
+
+    A continuous integration checkout usually creates a local branch only for
+    the ref it built; every other branch exists, if at all, as a remote
+    tracking ref. Analysing two revisions therefore has to accept ``main`` and
+    look for ``origin/main`` when no local branch of that name is present.
+    """
+    for candidate in (ref, f"origin/{ref}", f"refs/remotes/origin/{ref}"):
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}"],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode == 0:
+            return candidate
+    raise GitUnavailable(
+        f"No such revision {ref!r} in {repo}. Tried {ref}, origin/{ref}. "
+        "A CI checkout may need the other branches fetched first."
+    )
+
+
 def resolve_ref(repo: Path, ref: str) -> str:
     """The commit a ref points at, so a report records what was analysed."""
-    return run_git(repo, "rev-parse", "--verify", ref).strip()
+    return run_git(repo, "rev-parse", "--verify", find_ref(repo, ref)).strip()
 
 
 def export_ref(repo: Path, ref: str, destination: Path, subpath: str | None = None) -> Snapshot:
@@ -75,7 +99,8 @@ def export_ref(repo: Path, ref: str, destination: Path, subpath: str | None = No
     ``subpath`` narrows the export to one directory of the repository, which
     is how a Salesforce project inside a larger monorepo is analysed.
     """
-    spec = f"{ref}:{subpath}" if subpath else ref
+    resolved = find_ref(repo, ref)
+    spec = f"{resolved}:{subpath}" if subpath else resolved
     result = subprocess.run(
         ["git", "archive", "--format=tar", spec],
         cwd=repo,
@@ -107,7 +132,7 @@ def changed_files(
     Supplementary evidence for the report. The analysis itself compares the
     two snapshots' contents, so this never decides what is affected.
     """
-    args = ["diff", "--name-status", "--find-renames", base, head]
+    args = ["diff", "--name-status", "--find-renames", find_ref(repo, base), find_ref(repo, head)]
     if subpath:
         args += ["--", subpath]
     output = run_git(repo, *args)

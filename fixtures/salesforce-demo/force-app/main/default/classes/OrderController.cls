@@ -15,7 +15,7 @@ public with sharing class OrderController {
         OrderSummaryDto dto = new OrderSummaryDto();
         dto.orderId = record.Id;
         dto.total = record.Total_Amount__c;
-        dto.discount = OrderService.calculateDiscount(record.Total_Amount__c, record.Status__c, true);
+        dto.discount = OrderService.calculateDiscount(record.Total_Amount__c, record.Status__c);
         return dto;
     }
 

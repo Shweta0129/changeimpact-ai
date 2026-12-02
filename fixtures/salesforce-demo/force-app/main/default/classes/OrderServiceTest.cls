@@ -7,18 +7,18 @@ private class OrderServiceTest {
 
     @IsTest
     static void calculatesStandardDiscount() {
-        Decimal result = OrderService.calculateDiscount(100, 'Standard', true);
+        Decimal result = OrderService.calculateDiscount(100, 'Standard');
         System.assertEquals(5.00, result, 'Standard tier should discount five percent.');
     }
 
     @IsTest
     static void calculatesPremiumDiscount() {
-        Decimal result = OrderService.calculateDiscount(100, 'Premium', true);
+        Decimal result = OrderService.calculateDiscount(100, 'Premium');
         System.assertEquals(15.00, result, 'Premium tier should discount fifteen percent.');
     }
 
     @IsTest
     static void handlesNullAmount() {
-        System.assertEquals(0, OrderService.calculateDiscount(null, 'Standard', true));
+        System.assertEquals(0, OrderService.calculateDiscount(null, 'Standard'));
     }
 }

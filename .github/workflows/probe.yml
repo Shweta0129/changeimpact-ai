@@ -1,0 +1,7 @@
+name: Probe
+on: pull_request
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "pull_request dispatch works"

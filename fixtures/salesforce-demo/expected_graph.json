@@ -1,6 +1,8 @@
 {
   "$comment": "Hand-written ground truth for the ChangeImpact demo fixture. This file is the test oracle: the engine is scored against it, so it is maintained by hand and never generated. Line numbers refer to the base commit.",
   "schema_version": 1,
+  "base_ref": "main",
+  "head_ref": "feature/discount-cap",
   "scoring_rules": [
     "Edges are deduplicated by (source, target, relation_type). Multiple source locations for the same triple collapse into one edge with several evidence locations.",
     "Self-edges within a single component are excluded from the component graph. Intra-class calls are symbol-level detail, not component dependencies.",

@@ -12,17 +12,46 @@ project.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
 
-FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "salesforce-demo"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURE_ROOT = REPO_ROOT / "fixtures" / "salesforce-demo"
 ORACLE_PATH = FIXTURE_ROOT / "expected_graph.json"
 
 
 @pytest.fixture(scope="module")
 def oracle() -> dict:
     return json.loads(ORACLE_PATH.read_text(encoding="utf-8"))
+
+
+def _base_ref(oracle: dict) -> str:
+    return oracle.get("base_ref", "main")
+
+
+def _git_show(ref: str, repo_relative_path: str) -> str | None:
+    """Return a file's contents at ``ref``, or None if it is not there.
+
+    The oracle records line numbers for the base revision, so it must be checked
+    against that revision rather than against whatever the working tree happens
+    to hold. The demo branch deliberately deletes a field and shifts lines; both
+    would produce false failures if the tests read from disk.
+    """
+    result = subprocess.run(
+        ["git", "show", f"{ref}:{repo_relative_path}"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout
+
+
+def _fixture_path_in_repo(path: str) -> str:
+    return f"fixtures/salesforce-demo/{path}"
 
 
 def test_oracle_file_exists() -> None:
@@ -40,9 +69,16 @@ def test_node_ids_are_unique(oracle: dict) -> None:
     assert not duplicates, f"Duplicate node ids: {sorted(duplicates)}"
 
 
-def test_every_node_path_exists(oracle: dict) -> None:
-    missing = [n["id"] for n in oracle["nodes"] if not (FIXTURE_ROOT / n["path"]).exists()]
-    assert not missing, f"Nodes point at paths that do not exist: {missing}"
+def test_every_node_path_exists_at_the_base_revision(oracle: dict) -> None:
+    ref = _base_ref(oracle)
+    missing = []
+    for node in oracle["nodes"]:
+        path = FIXTURE_ROOT / node["path"]
+        if path.is_dir():
+            continue  # LWC bundles are directories, not files.
+        if _git_show(ref, _fixture_path_in_repo(node["path"])) is None:
+            missing.append(node["id"])
+    assert not missing, f"Nodes absent from {ref}: {missing}"
 
 
 def test_every_edge_endpoint_is_a_declared_node(oracle: dict) -> None:
@@ -80,20 +116,46 @@ def test_confidence_values_are_declared(oracle: dict) -> None:
 
 def test_every_evidence_location_resolves(oracle: dict) -> None:
     """Each evidence entry must name a file that exists and a line within it."""
+    ref = _base_ref(oracle)
     problems = []
     for edge in oracle["edges"]:
         label = f"{edge['source']} -> {edge['target']} ({edge['relation_type']})"
         for item in edge["evidence"]:
-            path = FIXTURE_ROOT / item["file"]
-            if not path.is_file():
-                problems.append(f"{label}: missing file {item['file']}")
+            content = _git_show(ref, _fixture_path_in_repo(item["file"]))
+            if content is None:
+                problems.append(f"{label}: {item['file']} absent from {ref}")
                 continue
-            line_count = len(path.read_text(encoding="utf-8").splitlines())
+            line_count = len(content.splitlines())
             if not 1 <= item["line"] <= line_count:
                 problems.append(
                     f"{label}: line {item['line']} outside {item['file']} (1..{line_count})"
                 )
     assert not problems, "Unresolvable evidence:\n" + "\n".join(problems)
+
+
+def test_evidence_lines_are_not_blank(oracle: dict) -> None:
+    """A line number pointing at whitespace means the oracle drifted from the source."""
+    ref = _base_ref(oracle)
+    blanks = []
+    for edge in oracle["edges"]:
+        for item in edge["evidence"]:
+            content = _git_show(ref, _fixture_path_in_repo(item["file"]))
+            if content is None:
+                continue
+            lines = content.splitlines()
+            if item["line"] <= len(lines) and not lines[item["line"] - 1].strip():
+                blanks.append(f"{item['file']}:{item['line']}")
+    assert not blanks, f"Evidence points at blank lines: {blanks}"
+
+
+def test_head_ref_differs_from_base_ref(oracle: dict) -> None:
+    """The fixture is a diff fixture; it is worthless with only one revision."""
+    assert oracle["head_ref"] != oracle["base_ref"]
+    for ref in (oracle["base_ref"], oracle["head_ref"]):
+        resolved = subprocess.run(
+            ["git", "rev-parse", "--verify", ref], cwd=REPO_ROOT, capture_output=True, text=True
+        )
+        assert resolved.returncode == 0, f"Git ref {ref!r} does not exist"
 
 
 def test_impact_scenarios_reference_known_nodes(oracle: dict) -> None:

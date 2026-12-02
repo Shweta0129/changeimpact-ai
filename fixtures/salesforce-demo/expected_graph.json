@@ -119,17 +119,20 @@
     {
       "id": "S1",
       "name": "calculateDiscount signature change",
-      "change": "OrderService.calculateDiscount gains a third parameter (Boolean applyCap) in the head commit.",
-      "changed_components": ["ApexClass:OrderService"],
+      "change": "OrderService.calculateDiscount gains a third parameter (Boolean applyCap) in the head commit. The three Apex call sites inside the repository are updated in the same commit, so the project still compiles. The behaviour of the method changes for every caller because a cap is now applied.",
+      "changed_components": ["ApexClass:OrderService", "ApexClass:OrderController", "ApexClass:OrderDiscountAction", "ApexClass:OrderServiceTest"],
       "changed_symbols": ["OrderService.calculateDiscount"],
-      "expected_findings": ["POTENTIAL_BREAKING_CHANGE: public method signature changed"],
+      "expected_findings": [
+        "POTENTIAL_BREAKING_CHANGE: public method signature changed",
+        "BEHAVIOUR_CHANGE: a discount cap is now applied, altering results for all callers"
+      ],
       "expected_affected": {
         "depth_1": ["ApexClass:OrderController", "ApexClass:OrderDiscountAction", "ApexTrigger:OrderTrigger", "ApexClass:OrderServiceTest"],
         "depth_2": ["LwcBundle:orderSummary", "Flow:OrderApproval"]
       },
       "expected_unresolved": ["ApexClass:LegacyOrderJob"],
       "expected_related_tests": ["ApexClass:OrderServiceTest"],
-      "notes": "OrderTrigger is depth 1 because it calls applyDiscounts, which calls the changed method internally. orderSummary and OrderApproval must be reported with their full path, not as direct callers."
+      "notes": "OrderTrigger is depth 1 because it calls applyDiscounts, which calls the changed method internally. orderSummary and OrderApproval must be reported with their full path, not as direct callers. The value of the analysis here is that the diff alone looks safe: everything compiles and the tests were updated, yet a Flow and a Lightning web component consume the changed behaviour two hops away and were not touched."
     },
     {
       "id": "S2",

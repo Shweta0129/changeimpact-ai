@@ -12,7 +12,7 @@ public with sharing class OrderDiscountAction {
     public static List<Decimal> applyDiscount(List<Request> requests) {
         List<Decimal> results = new List<Decimal>();
         for (Request r : requests) {
-            results.add(OrderService.calculateDiscount(r.amount, r.tier));
+            results.add(OrderService.calculateDiscount(r.amount, r.tier, true));
         }
         return results;
     }

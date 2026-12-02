@@ -30,3 +30,13 @@ pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PL"]
+
+[tool.ruff.lint.per-file-ignores]
+# Typer declares options as call expressions in argument defaults. That is the
+# library's documented interface, not an accident.
+"src/changeimpact/cli.py" = ["B008"]
+# Literal expected values are the substance of an assertion, not a smell.
+"tests/*" = ["PLR2004"]

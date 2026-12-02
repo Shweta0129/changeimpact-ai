@@ -44,6 +44,7 @@ def _git_show(ref: str, repo_relative_path: str) -> str | None:
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     if result.returncode != 0:
         return None
@@ -153,7 +154,11 @@ def test_head_ref_differs_from_base_ref(oracle: dict) -> None:
     assert oracle["head_ref"] != oracle["base_ref"]
     for ref in (oracle["base_ref"], oracle["head_ref"]):
         resolved = subprocess.run(
-            ["git", "rev-parse", "--verify", ref], cwd=REPO_ROOT, capture_output=True, text=True
+            ["git", "rev-parse", "--verify", ref],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         assert resolved.returncode == 0, f"Git ref {ref!r} does not exist"
 

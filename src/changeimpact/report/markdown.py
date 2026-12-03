@@ -98,7 +98,9 @@ def _add_affected(
 def _path_sentence(path, repository_url: str | None) -> str:
     """Why this component is in the list, as a readable chain with evidence."""
     steps: list[str] = []
-    for step in path.edges:
+    # edges run origin-first; this sentence starts at the affected component,
+    # so it walks them in reverse.
+    for step in reversed(path.edges):
         member = f".{step.members[0]}" if step.members else ""
         relation = step.relation_type.value.lower().replace("_", " ")
         location = step.evidence[0] if step.evidence else None

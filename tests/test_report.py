@@ -191,6 +191,27 @@ def test_comment_flags_an_unverified_mention(report_with_ai) -> None:
     assert "Treat as unverified" in render_markdown(report_with_ai)
 
 
+def test_path_chain_reads_from_the_component_outwards(report) -> None:
+    """A two-hop chain must start where the bullet says it does.
+
+    Paths are stored origin-first, so a renderer that walks them forward
+    describes the route backwards: it opens at the origin under a heading
+    naming the far end. The bot comment shipped that way once.
+    """
+    line = next(
+        line
+        for line in render_markdown(report).splitlines()
+        if "via" in line and "orderSummary.js" in line
+    )
+    assert line.index("OrderController") < line.index("OrderService")
+
+
+def test_html_path_chain_reads_in_the_same_direction(report) -> None:
+    page = render_html(report)
+    row = page.split("LwcBundle:orderSummary")[-1].split("</tr>")[0]
+    assert row.index("OrderController") < row.index("OrderService")
+
+
 # --------------------------------------------------------------------------
 # HTML
 # --------------------------------------------------------------------------

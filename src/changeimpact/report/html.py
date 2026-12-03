@@ -204,7 +204,9 @@ def _blast_radius(report: ReleaseReport) -> tuple[str, str]:
 
 def _path_html(path: ImpactPath) -> str:
     steps = []
-    for edge in path.edges:
+    # Walked in reverse so the chain starts at the component this row names
+    # and ends at the origin, rather than the other way round.
+    for edge in reversed(path.edges):
         member = f".{edge.members[0]}" if edge.members else ""
         relation = edge.relation_type.value.lower().replace("_", " ")
         where = (

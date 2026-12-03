@@ -23,6 +23,7 @@ from changeimpact.ingest.inventory import scan
 from changeimpact.ingest.project import NotASalesforceProject
 from changeimpact.ingest.safety import SafetyLimits
 from changeimpact.parsers import PARSER_VERSION, parse_inventory, unsupported_types
+from changeimpact.playground import collect_files
 from changeimpact.report import build_release_report, render_html, render_markdown
 
 app = typer.Typer(
@@ -293,6 +294,53 @@ def report_command(
     typer.echo(release.headline)
     for path in written:
         typer.echo(f"  wrote {path}")
+
+
+@app.command("playground-data")
+def playground_data_command(
+    repo: Path = typer.Argument(..., help="Git repository containing the project."),
+    base: str = typer.Option(..., "--base", help="Base git ref."),
+    head: str = typer.Option(..., "--head", help="Head git ref."),
+    subpath: str | None = typer.Option(
+        None, "--subpath", help="Project directory within the repository."
+    ),
+    out: Path = typer.Option(Path("site/demo.json"), "--out", help="Where to write it."),
+) -> None:
+    """Export two revisions as the JSON the browser playground loads.
+
+    The playground runs the engine client side, so it needs the project's
+    text rather than a rendered result. Exporting it here keeps the demo in
+    step with the fixture instead of drifting from a hand-maintained copy.
+    """
+    with tempfile.TemporaryDirectory() as workspace:
+        root = Path(workspace)
+        try:
+            base_export = export_ref(repo, base, root / "base", subpath)
+            head_export = export_ref(repo, head, root / "head", subpath)
+        except GitUnavailable as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=2) from exc
+
+        def project_only(files: dict[str, str]) -> dict[str, str]:
+            return {
+                path: text
+                for path, text in files.items()
+                if path == "sfdx-project.json" or path.startswith("force-app/")
+            }
+
+        payload = {
+            "base_label": base,
+            "head_label": head,
+            "base": project_only(collect_files(base_export.root)),
+            "head": project_only(collect_files(head_export.root)),
+        }
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    typer.echo(
+        f"Wrote {out} ({len(payload['base'])} base file(s), "
+        f"{len(payload['head'])} head file(s))"
+    )
 
 
 @app.command("evaluate")

@@ -6,9 +6,11 @@ Reads a Salesforce DX repository and a Git diff, builds a typed cross-layer depe
 reports what a change can reach — with the source evidence for every claim, at pull-request time,
 without connecting to a Salesforce org.
 
-> **Status: in development.** Phases 1–6 of 8 are complete: the fixture and its ground truth,
-> repository ingestion, the parsers, the dependency graph with Git-diff impact analysis, the AI
-> explanation layer, and the report with its console, HTTP API and pull-request bot. Still to
+**[Try it in your browser →](https://shweta0129.github.io/changeimpact-ai/)** Edit Apex, press
+Analyse, watch the blast radius change. The analyser runs client side, so nothing you paste is
+uploaded anywhere.
+
+> **Status: in development.** Phases 1–6 of 8 are complete, plus the browser playground. Still to
 > come: the optional Salesforce org deployment and the portfolio packaging.
 
 ---
@@ -179,6 +181,30 @@ report untouched and say why there is no explanation.
 Run it with `--ai`, after setting a provider in `.env`. `ollama` runs a model on your own machine
 for nothing and sends no data anywhere; `anthropic` and `openai` are hosted and need a key. With
 no provider configured the command still works and prints the deterministic report alone.
+
+## The playground
+
+The whole analyser runs inside the visitor's browser through Pyodide. No server, no cold start,
+no free tier to expire, and no code leaving the machine — which matters for a tool whose input is
+proprietary Apex.
+
+That is only possible because of a decision made for an unrelated reason. [ADR 0001](docs/decisions/0001-apex-parsing-strategy.md)
+chose a hand-written Apex parser after finding no Python tree-sitter wheel and no C compiler; the
+consequence is an engine whose only dependency is `networkx`, which is pure Python. A test
+(`test_the_engine_imports_without_compiled_dependencies`) fails the build if anything compiled
+creeps back into the analysis import graph.
+
+Four presets show the distinctions the engine draws:
+
+| Preset | What the analysis says |
+| --- | --- |
+| Change a method signature | 1 high-severity finding, **6 components affected**, 2 hops |
+| Delete a field | Broken reference, with the line still reading it |
+| Add a dynamic reference | Reported as unresolved, never as confirmed |
+| Change a message string | A finding, but **0 affected** — the declaration did not change |
+
+The last two are the point. A body-only edit is reported without starting a blast radius, and a
+class name built at runtime is never presented as a fact.
 
 ## Outputs
 

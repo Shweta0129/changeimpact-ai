@@ -38,25 +38,32 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        run: pip install -e .
+        run: pip install -e ".[all]"
 
-      - name: Render the console
+      - name: Build the browser wheel
+        # Pure Python with one dependency, so micropip can install it in the
+        # visitor's browser. ADR 0001 chose a hand-written parser for
+        # reproducibility; this is what that bought.
         run: |
-          changeimpact report . \
-            --base main \
-            --head feature/discount-cap \
-            --subpath fixtures/salesforce-demo \
-            --out-dir site \
-            --formats json,html \
-            --title "Order discount cap" \
-            --repository-url "${{ github.server_url }}/${{ github.repository }}"
+          pip install build
+          python -m build --wheel --outdir site
+
+      - name: Export the demo project
+        run: |
+          changeimpact playground-data .             --base main --head feature/discount-cap             --subpath fixtures/salesforce-demo             --out site/demo.json
+
+      - name: Publish the playground as the landing page
+        run: cp web/playground.html site/index.html
+
+      - name: Render the static report alongside it
+        run: |
+          changeimpact report .             --base main             --head feature/discount-cap             --subpath fixtures/salesforce-demo             --out-dir site             --formats json,html             --title "Order discount cap"             --repository-url "${{ github.server_url }}/${{ github.repository }}"
+          mv site/index.html site/report.html
+          cp web/playground.html site/index.html
 
       - name: Add the accuracy scorecard
         run: |
-          changeimpact evaluate . \
-            --oracle fixtures/salesforce-demo/expected_graph.json \
-            --subpath fixtures/salesforce-demo \
-            --out site/evaluation.json
+          changeimpact evaluate .             --oracle fixtures/salesforce-demo/expected_graph.json             --subpath fixtures/salesforce-demo             --out site/evaluation.json
 
       - uses: actions/upload-pages-artifact@v3
         with:

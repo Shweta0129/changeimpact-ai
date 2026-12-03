@@ -42,7 +42,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        run: pip install -e .
+        run: pip install -e ".[all]"
 
       - name: Analyse the change
         env:

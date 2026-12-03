@@ -15,10 +15,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
-from changeimpact.ai.explain import ExplanationResult
 from changeimpact.impact.engine import ImpactReport
 from changeimpact.parsers.models import PARSER_VERSION
+
+if TYPE_CHECKING:  # pragma: no cover
+    # Imported for typing only. The AI layer depends on pydantic, which has a
+    # compiled core; keeping it out of the runtime import graph is what lets
+    # the deterministic engine and its renderers run anywhere Python runs,
+    # including a browser through Pyodide. A report with no explanation is a
+    # complete report, so nothing is lost by not importing it.
+    from changeimpact.ai.explain import ExplanationResult
 
 REPORT_VERSION = "1"
 

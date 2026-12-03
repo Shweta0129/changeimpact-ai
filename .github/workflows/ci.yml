@@ -42,6 +42,15 @@ jobs:
       - name: Test
         run: pytest -q
 
+      - name: Analyse our own Salesforce code
+        # The engine reading the Apex and LWC this repository ships to an org.
+        # It fails if that code stops parsing, which is a cheaper signal than
+        # finding out at deploy time, and it is the only check on the
+        # Salesforce layer that does not need an org.
+        run: |
+          changeimpact graph salesforce
+          changeimpact parse salesforce --component "LwcBundle:changeImpactReport"
+
       - name: Score against the oracle
         run: |
           changeimpact evaluate . \

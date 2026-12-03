@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>ChangeImpact User</label>
+    <description>Read the published change impact report inside Salesforce. Grants nothing beyond running the two read-only Apex entry points.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <classAccesses>
+        <apexClass>ChangeImpactService</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
+        <apexClass>ChangeImpactModels</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+</PermissionSet>

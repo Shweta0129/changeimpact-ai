@@ -1,0 +1,121 @@
+<template>
+    <lightning-card title={headerTitle} icon-name="standard:relationship">
+        <div class="slds-var-m-around_medium">
+            <template if:true={loading}>
+                <lightning-spinner alternative-text="Loading the report" size="small"></lightning-spinner>
+                <p class="slds-text-color_weak">Fetching the latest published report…</p>
+            </template>
+
+            <template if:true={error}>
+                <div class="slds-box slds-theme_error" role="alert">
+                    <p>{error}</p>
+                </div>
+            </template>
+
+            <template if:true={hasReport}>
+                <p class="slds-text-heading_small slds-var-m-bottom_small">{report.headline}</p>
+
+                <!-- Where this org disagrees with the repository. Shown first
+                     because it is the only thing on this page that the
+                     analysis could not have known on its own. -->
+                <template if:true={hasOrgMismatches}>
+                    <div class="slds-box slds-theme_warning slds-var-m-bottom_medium">
+                        <p class="slds-text-title_caps slds-var-m-bottom_xx-small">This org differs from the report</p>
+                        <ul class="slds-list_dotted">
+                            <template for:each={orgMismatches} for:item="check">
+                                <li key={check.key}>
+                                    <strong>{check.componentId}</strong> — {check.detail}
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+                <template if:false={hasOrgMismatches}>
+                    <p class="slds-text-body_small slds-text-color_weak slds-var-m-bottom_medium">
+                        {orgCheckSummary}
+                    </p>
+                </template>
+
+                <template if:true={hasFindings}>
+                    <h3 class="slds-text-title_caps slds-var-m-bottom_xx-small">Findings</h3>
+                    <table class="slds-table slds-table_bordered slds-table_col-bordered slds-var-m-bottom_medium">
+                        <thead>
+                            <tr class="slds-line-height_reset">
+                                <th scope="col"><div class="slds-truncate" title="Severity">Severity</div></th>
+                                <th scope="col"><div class="slds-truncate" title="Finding">Finding</div></th>
+                                <th scope="col"><div class="slds-truncate" title="Evidence">Evidence</div></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template for:each={decoratedFindings} for:item="finding">
+                                <tr key={finding.key}>
+                                    <td><span class={finding.badgeClass}>{finding.severity}</span></td>
+                                    <td>
+                                        <strong>{finding.title}</strong>
+                                        <p class="slds-text-body_small slds-text-color_weak">{finding.detail}</p>
+                                    </td>
+                                    <td><code class="slds-text-body_small">{finding.evidence}</code></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </template>
+
+                <template if:true={hasAffected}>
+                    <h3 class="slds-text-title_caps slds-var-m-bottom_xx-small">Blast radius</h3>
+                    <ul class="slds-has-dividers_bottom-space slds-var-m-bottom_medium">
+                        <template for:each={decoratedAffected} for:item="entry">
+                            <li key={entry.key} class="slds-item">
+                                <strong>{entry.componentId}</strong>
+                                <span class="slds-badge slds-var-m-left_xx-small">{entry.hops}</span>
+                                <p class="slds-text-body_small slds-text-color_weak">{entry.explanation}</p>
+                            </li>
+                        </template>
+                    </ul>
+                </template>
+
+                <template if:true={hasUnresolved}>
+                    <h3 class="slds-text-title_caps slds-var-m-bottom_xx-small">Unresolved</h3>
+                    <p class="slds-text-body_small slds-text-color_weak">
+                        Reached only through a reference built at runtime. The analysis cannot
+                        confirm these, and does not claim to.
+                    </p>
+                    <ul class="slds-list_dotted slds-var-m-bottom_medium">
+                        <template for:each={unresolvedList} for:item="item">
+                            <li key={item.key}>{item.id}</li>
+                        </template>
+                    </ul>
+                </template>
+
+                <h3 class="slds-text-title_caps slds-var-m-bottom_xx-small">Tests</h3>
+                <template if:true={testList.length}>
+                    <p class="slds-text-body_small slds-text-color_weak">
+                        Existing tests that reference the affected code. <strong>Not run here.</strong>
+                    </p>
+                    <ul class="slds-list_dotted slds-var-m-bottom_medium">
+                        <template for:each={testList} for:item="item">
+                            <li key={item.key}>{item.id}</li>
+                        </template>
+                    </ul>
+                </template>
+                <template if:false={testList.length}>
+                    <p class="slds-text-body_small slds-text-color_weak slds-var-m-bottom_medium">
+                        No test references the affected code. That is a coverage gap, not proof
+                        that none is needed.
+                    </p>
+                </template>
+
+                <footer class="slds-border_top slds-var-p-top_x-small">
+                    <p class="slds-text-body_small slds-text-color_weak">
+                        Generated {report.generatedAt}. This reports risk factors and the
+                        evidence behind them. It does not approve a deployment and it does not
+                        run tests.
+                    </p>
+                    <template for:each={limitationList} for:item="item">
+                        <p key={item.key} class="slds-text-body_small slds-text-color_weak">— {item.text}</p>
+                    </template>
+                </footer>
+            </template>
+        </div>
+    </lightning-card>
+</template>

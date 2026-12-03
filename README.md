@@ -228,6 +228,17 @@ hole otherwise. ADR 0002 records why the published demo is a static page and a b
 hosted service: every free tier that would carry an API either sleeps or expires, and a demo that
 is asleep when someone opens it is worse than no demo.
 
+## Inside Salesforce
+
+[`salesforce/`](salesforce/README.md) is a second Salesforce DX project: a Lightning web
+component that shows the latest report in an org, backed by Apex that fetches it through a
+Named Credential. Fourteen Apex tests, callouts mocked.
+
+Its useful half is not the display. The component asks the org, through
+`Schema.getGlobalDescribe`, whether the schema the report names actually exists there — and
+reports the disagreements. A report describes a repository; an org is a different thing, and
+they drift. Nothing else in this project can answer that question, because only an org knows.
+
 ## Project layout
 
 ```
@@ -239,6 +250,9 @@ src/changeimpact/
   ai/         redaction, evidence bundling, schema-validated output, claim validation
   report/     release report assembly, Markdown and the HTML console
   api/        a small local HTTP interface
+  playground.py  in-memory analysis, the entry point the browser calls
+salesforce/   a Salesforce DX project: Apex and an LWC for viewing reports in an org
+web/          the browser playground
 fixtures/
   salesforce-demo/   the fixture project and its hand-written oracle
 tests/
